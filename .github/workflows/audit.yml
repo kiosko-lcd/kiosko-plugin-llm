@@ -1,0 +1,36 @@
+name: Audit
+
+# Known vulnerabilities and registry signatures of this plugin's dependencies,
+# installed with Kiosko next to it as in development; Kiosko's
+# scripts/audit.mjs says what fails. On every pull request and push to main,
+# every Monday (a new advisory can appear with no change here), and before
+# every npm publish (prepublishOnly).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: kiosko-plugins/${{ github.event.repository.name }}
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/kiosko
+          path: kiosko
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund --ignore-scripts
+        working-directory: kiosko
+      - run: node scripts/audit.mjs
+        working-directory: kiosko
