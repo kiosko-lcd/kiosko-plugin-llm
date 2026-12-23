@@ -252,6 +252,8 @@ test('lists: empty, rows and "+N more"', async () => {
   assert.ok(paint('models', { layout: 'one-line' }, demoSrc, 60).includes('+2 more'), 'one-line rows of 18–44 px');
   assert.ok(paint('status', { rows: 4 }, demoSrc, 60).some((x) => /^\+\d+ more$/.test(x)), 'status no longer cuts silently');
   assert.ok(paint('queue', {}, { 'llm/servers': { at: now, servers: [1, 2, 3, 4].map((i) => ({ ...demoData(now).servers[1]!, name: `v${i}` })) } }, 80).includes('+2 more'), 'queue no longer cuts silently');
+  // With room, the model goes whole on a line of its own.
+  assert.ok(paint('status', {}, demoSrc, 380).includes('meta-llama/Llama-3.1-8B-Instruct'), 'status in a tall tile');
   assert.ok(paint('models', { servers: ['nope'] }, demoSrc).includes('No server matches the filter'));
   const st = (id: string, sources: Record<string, unknown>, options: object = {}) => byId(id).empty!({ options: { ...defaults(id), ...options }, data: undefined, sources, now, working: true } as never);
   for (const id of ['speed', 'throughput', 'models', 'queue', 'status']) {
