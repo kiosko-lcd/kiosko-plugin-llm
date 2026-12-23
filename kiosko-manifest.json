@@ -9,7 +9,7 @@
     "zh-Hant": "本機 LLM",
     "zh-Hans": "本地大模型"
   },
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": {
     "en": "Tokens per second (like FPS: the slow end and the time to first token too), loaded models and request queues of your local LLM servers.",
     "es": "Tokens por segundo (como los FPS: también el extremo lento y el tiempo hasta el primer token), modelos cargados y colas de peticiones de tus servidores de LLM locales.",
