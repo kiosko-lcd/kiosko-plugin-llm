@@ -191,8 +191,9 @@ export const throughput = defineWidget({
         kit.drawTracked(g, tr(MSG.down), x + pad, y + nameS * 2.4, { size: nameS, family: fonts.sans, color: colors.alert });
         return;
       }
-      // Big number on the left; sparkline to its right (wide cells) or below (tall ones).
-      const bigS = Math.round(Math.max(16, Math.min(h * (wide ? 0.5 : 0.55), w * 0.28)));
+      // Big number on the left; sparkline to its right (cells much wider than tall) or below (the others).
+      const beside = !wide && w >= h * 2.4;
+      const bigS = Math.round(Math.max(16, beside ? Math.min(h * 0.62, w * 0.16) : Math.min(h * (wide ? 0.5 : 0.55), w * 0.28)));
       const big = { size: bigS, family: fonts.sansBold, color: on ? colors.ink : colors.inkFaint };
       const by = y + nameS * 1.3 + bigS;
       const bw = kit.drawTracked(g, fmtTps(s.genTps), x + pad, by, big);
@@ -200,7 +201,8 @@ export const throughput = defineWidget({
       kit.drawTracked(g, 'tok/s', x + pad + bw + small.size * 0.4, by, small);
       if (s.promptTps !== undefined) kit.drawTracked(g, `${tr({ en: 'prompt', es: 'prompt', de: 'Prompt', 'zh-Hant': '提示', 'zh-Hans': '提示词' })} ${fmtTps(s.promptTps)}`, x + pad + bw + small.size * 0.4, by - small.size * 1.3, { ...small, color: colors.inkFaint });
       const vals = s.history.filter(([tm]) => tm > now - options.historyMs).map(([, v]) => v);
-      const sx = x + pad, sy = by + bigS * 0.12, sw = w, sh = y + ch - pad - sy;
+      const sx = beside ? x + pad + w * 0.46 : x + pad, sy = beside ? y + nameS * 0.3 : by + bigS * 0.12;
+      const sw = x + pad + w - sx, sh = beside ? by - sy : y + ch - pad - sy;
       if (sh > 10) bars(g, ctx, vals, sx, sy, sw, sh, on ? colors.info : colors.inkFaint);
     });
   },
@@ -385,9 +387,10 @@ export const queue = defineWidget({
       const some = serversOf(data, options.servers).length > 0;
       return drawEmpty(g, ctx, tr(some ? { en: 'No server reports a queue', es: 'Ningún servidor da cola', de: 'Kein Server meldet eine Warteschlange', 'zh-Hant': '沒有伺服器回報佇列', 'zh-Hans': '没有服务器报告队列' } : noServers(data)));
     }
-    const plan = listLayout(box, list.length, options, { sizes: { detailed: { min: 30, max: 90 } } });
+    const plan = listLayout(box, list.length, options, { sizes: { detailed: { min: 30, max: Math.max(90, box.w * 0.3) } } });
     const rowH = plan.rowH;
-    const ts = Math.round(rowH * 0.36);
+    // In a tall row the width decides the text; the bar takes the rest.
+    const ts = Math.round(Math.min(rowH * 0.36, box.w / 14));
     plan.rows.forEach((row, i) => {
       const s = list[i]!;
       const top = row.y;
@@ -413,9 +416,9 @@ export const queue = defineWidget({
         const kv = thresholdLevel(s.kvUsage * 100, options.kvWarn, options.kvAlert);
         const kvHot = kv === 'alert';
         const kvColor = kvHot ? colors.alert : kv === 'warn' ? colors.warn : null;
-        const by = top + ts * 1.45, bh = Math.max(4, rowH * 0.22);
-        const lab = { size: Math.round(bh * 1.1), family: fonts.mono, color: kvColor ?? colors.inkDim };
-        const lw = kit.drawTracked(g, `KV ${Math.round(s.kvUsage * 100)}%`, box.x + box.w, by + bh, { ...lab, align: 'right' });
+        const by = top + ts * 1.45, bh = Math.max(4, rowH * 0.22, Math.min(rowH * 0.34, rowH - ts * 2.35));
+        const lab = { size: Math.round(Math.min(bh * 1.1, ts * 0.8)), family: fonts.mono, color: kvColor ?? colors.inkDim };
+        const lw = kit.drawTracked(g, `KV ${Math.round(s.kvUsage * 100)}%`, box.x + box.w, by + bh - (bh * 1.1 - lab.size) / 2, { ...lab, align: 'right' });
         const bw = box.w - lw - ts * 0.5;
         g.fillStyle = colors.surfaceEdge;
         g.fillRect(box.x, by, bw, bh);
@@ -456,24 +459,34 @@ export const status = defineWidget({
     const { colors, fonts } = theme;
     const list = serversOf(data, options.servers);
     if (!list.length) return drawEmpty(g, ctx, tr(noServers(data)));
-    const plan = listLayout(box, list.length, options, { sizes: { 'one-line': { min: 18, max: 48 } } });
-    const s0 = Math.round(plan.rowH * 0.62);
+    const plan = listLayout(box, list.length, options, { sizes: { 'one-line': { min: 18, max: Math.max(48, box.w * 0.24) } } });
+    const rateOf = (s: ServerStatus) => (!s.reachable ? tr(MSG.down) : s.genTps !== undefined ? `${fmtTps(s.genTps)} t/s` : '');
+    const labelOf = (s: ServerStatus) => (s.models[0] ? `${s.name} · ${s.models[0].name}` : s.name);
+    const s1 = Math.round(plan.rowH * 0.62);
+    // The model goes after the server's name or, where that would cut it and the rows are tall, under it.
+    const two = plan.rowH >= 44 && list.slice(0, plan.shown).some((s) => kit.measureTracked(g, labelOf(s), { size: s1, family: fonts.sans }) + kit.measureTracked(g, rateOf(s), { size: s1, family: fonts.mono }) + s1 * 1.2 > box.w);
+    const s0 = two ? Math.round(Math.min(plan.rowH * 0.46, box.w / 13)) : s1;
     const dot = s0 * 0.26;
     const x0 = box.x + dot * 3;
     plan.rows.forEach((row, i) => {
       const s = list[i]!;
-      const base = row.y + row.h * 0.72;
+      const model = two ? s.models[0]?.name : undefined;
+      const ms = Math.round(s0 * 0.75);
+      const base = !two ? row.y + row.h * 0.72 : row.y + row.h / 2 + s0 * 0.36 - (model ? ms * 0.65 : 0);
       const on = busy(s);
       g.fillStyle = !s.reachable ? colors.alert : on ? colors.info : colors.inkFaint;
       g.beginPath();
       g.arc(box.x + dot, base - s0 * 0.33, dot, 0, Math.PI * 2);
       g.fill();
-      const right = !s.reachable ? tr(MSG.down) : s.genTps !== undefined ? `${fmtTps(s.genTps)} t/s` : '';
+      const right = rateOf(s);
       const ro = { size: s0, family: fonts.mono, color: !s.reachable ? colors.alert : on ? colors.ink : colors.inkFaint };
       const rw = right ? kit.drawTracked(g, right, box.x + box.w, base, { ...ro, align: 'right' }) : 0;
-      const label = s.models[0] ? `${s.name} · ${s.models[0].name}` : s.name;
+      const label = two ? s.name : labelOf(s);
       const lo = { size: s0, family: fonts.sans, color: on ? colors.ink : colors.inkDim };
       kit.drawTracked(g, kit.truncate(g, label, box.x + box.w - x0 - rw - s0 * 0.4, lo), x0, base, lo);
+      if (!model) return;
+      const mo = { size: ms, family: fonts.sans, color: on ? colors.inkDim : colors.inkFaint };
+      kit.drawTracked(g, kit.truncate(g, model, box.x + box.w - x0, mo), x0, base + ms * 1.3, mo);
     });
     drawMore(g, ctx, plan, { indent: x0 - box.x });
   },
@@ -483,7 +496,7 @@ export const status = defineWidget({
 export default definePlugin({
   id: 'llm',
   name: { en: 'Local LLMs', es: 'LLM locales', de: 'Lokale LLMs', 'zh-Hant': '本機 LLM', 'zh-Hans': '本地大模型' },
-  version: '0.3.0',
+  version: '0.3.1',
   languages: ['en', 'es', 'de', 'zh-Hant', 'zh-Hans'],
   sdk: '^0.2.0',
   permissions: { network: ['user'] },
